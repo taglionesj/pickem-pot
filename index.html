@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Pick'em Pot</title>
+  <style>
+    /* =========================================
+       1. DESIGN TOKENS — edit here to restyle
+       ========================================= */
+    :root {
+      --bg: #0A0C10;
+      --surface: #11141B;
+      --surface-2: #161B24;
+      --border: #1E232B;
+      --border-strong: #2B3240;
+      --text: #F2F4F8;
+      --muted: #848D9D;
+      --accent: #10B981;
+      --accent-dim: rgba(16, 185, 129, 0.14);
+      --warn: #F59E0B;
+      --warn-dim: rgba(245, 158, 11, 0.14);
+      --danger: #EF4444;
+      --danger-dim: rgba(239, 68, 68, 0.14);
+      --radius: 14px;
+      --radius-sm: 10px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      padding-bottom: 84px;
+      min-height: 100vh;
+    }
+
+    /* =========================================
+       2. HEADER & LAYOUT
+       ========================================= */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(10, 12, 16, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.02em; }
+    .brand-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .meta { color: var(--muted); font-size: 0.78rem; margin-top: 2px; }
+
+    main {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+
+    /* =========================================
+       3. TACTILE CONTROLS, MODALS & BADGES
+       ========================================= */
+    button, .btn-link, select, input[type="text"], input[type="password"] {
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 500;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    button:active, .btn-link:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary, .btn-link.primary {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    button.ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      color: var(--muted);
+      background: var(--surface-2);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .badge.ok { color: var(--accent); border-color: rgba(16,185,129,0.4); background: var(--accent-dim); }
+    .badge.warn { color: var(--warn); border-color: rgba(245,158,11,0.4); background: var(--warn-dim); }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(10, 12, 16, 0.88);
+      backdrop-filter: blur(8px);
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: grid; }
+
+    /* =========================================
+       4. MAKE PICKS — SEGMENTED BAR & SWIPE CARD
+       ========================================= */
+    .seg-bar { display: grid; gap: 3px; margin-bottom: 4px; }
+    .seg {
+      height: 5px;
+      border-radius: 99px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .seg.done { background: var(--accent); border-color: var(--accent); }
+    .seg.current { background: var(--border-strong); border-color: var(--muted); }
+
+    .swipe-stage { position: relative; min-height: 290px; }
+    .match-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      overflow: hidden;
+      touch-action: pan-y;
+      user-select: none;
+      transition: transform 0.22s ease, border-color 0.15s ease, opacity 0.2s ease;
+    }
+    .match-card.dragging { transition: none; }
+    .match-card.swipe-left { border-color: var(--danger); }
+    .match-card.swipe-right { border-color: var(--accent); }
+
+    .match-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.7rem;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .match-body {
+      display: grid;
+      grid-template-columns: 1fr 1px 1fr;
+      position: relative;
+    }
+    .divider { background: var(--border); }
+    .team-side {
+      padding: 26px 12px;
+      text-align: center;
+      display: grid;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .team-side.selected { background: var(--accent-dim); }
+    .team-hint { font-size: 0.68rem; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+    .team-abbr {
+      width: 54px; height: 54px;
+      margin: 4px auto;
+      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 1rem;
+      letter-spacing: 0.04em;
+    }
+    .team-city { font-size: 0.78rem; color: var(--muted); }
+    .team-name { font-size: 1.12rem; font-weight: 700; letter-spacing: -0.02em; }
+    .team-rec { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    .vs-pill {
+      position: absolute;
+      left: 50%; top: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      color: var(--muted);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 5px 7px;
+      border-radius: 999px;
+    }
+    .match-foot {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .pick-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .pick-btn { padding: 13px 12px; font-weight: 600; border-radius: 12px; }
+    .pick-btn.left { border-left: 3px solid var(--danger); }
+    .pick-btn.right { border-right: 3px solid var(--accent); }
+
+    /* =========================================
+       5. TABLES, LEADERBOARD & BOTTOM NAV
+       ========================================= */
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 11px 6px; border-bottom: 1px solid var(--border); font-size: 0.86rem; text-align: left; }
+    th { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+    tr:last-child td { border-bottom: 0; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .pos { color: var(--accent); font-weight: 600; }
+    .neg { color: var(--danger); font-weight: 600; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat-label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-val { font-size: 0.96rem; font-weight: 700; margin-top: 4px; }
+    .history-panel { background: var(--bg); border: 1px solid var(--border); padding: 8px 10px; border-radius: 8px; margin-top: 8px; font-size: 0.8rem; color: var(--muted); display: grid; gap: 4px; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: 9px; font-size: 0.84rem; cursor: pointer; }
+
+    nav.tabs {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(10, 12, 16, 0.94);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      max-width: 480px;
+      margin: 0 auto;
+    }
+    nav.tabs button {
+      border: 0;
+      border-top: 2px solid transparent;
+      border-radius: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 13px 4px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    nav.tabs button.active { color: var(--accent); border-top-color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <div id="secret-logo" style="cursor:pointer; user-select:none;" title="App logo">
+      <div class="brand">Pick'em Pot <span class="brand-dot"></span></div>
+      <div class="meta" id="header-meta"></div>
+    </div>
+    <button id="lock-session-btn" class="ghost" style="display:none; font-size:0.72rem; padding:6px 10px;">
+      Lock Commish
+    </button>
+  </header>
+
+  <main id="app"></main>
+
+  <nav class="tabs">
+    <button data-tab="picks" class="active">Picks</button>
+    <button data-tab="week">Pot</button>
+    <button data-tab="board">Board</button>
+  </nav>
+
+  <!-- Hidden Commissioner PIN Modal -->
+  <div id="pin-modal" class="modal-backdrop" aria-hidden="true">
+    <div class="card" style="width:100%; max-width:300px; text-align:center;">
+      <div style="font-weight:700; margin-bottom:4px;">Commissioner Access</div>
+      <div class="muted" style="margin-bottom:14px;">Enter 4-digit PIN</div>
+      <input id="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••"
+        style="width:100%; text-align:center; font-size:1.4rem; letter-spacing:0.35em; margin-bottom:12px;" />
+      <div class="row">
+        <button id="pin-cancel" class="ghost" type="button" style="flex:1;">Cancel</button>
+        <button id="pin-submit" class="primary" type="button" style="flex:1;">Unlock</button>
+      </div>
+      <div id="pin-error" class="muted" style="color:var(--danger); margin-top:8px; min-height:16px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "pickem_pot_v4";
+    const BUY_IN_CENTS = 500;
+    const COMMISH_PIN = "1234"; // Change to your 4-digit PIN
+    const SPORTSDB_KEY = "123";
+    const NFL_LEAGUE_ID = "4391";
+    const NFL_SEASON = "2026";
+
+    const WEEK_17_GAMES = [
+      { id: "w17-1", time: "Thu Dec 31 · 8:15 PM ET", spread: "CIN -8.5", away: { city: "Baltimore", name: "Ravens", abbr: "BAL", rec: "" }, home: { city: "Cincinnati", name: "Bengals", abbr: "CIN", rec: "" } },
+      { id: "w17-2", time: "Sat Jan 2 · 4:30 PM ET", spread: "JAX -6.5", away: { city: "Washington", name: "Commanders", abbr: "WAS", rec: "" }, home: { city: "Jacksonville", name: "Jaguars", abbr: "JAX", rec: "" } },
+      { id: "w17-3", time: "Sat Jan 2 · 8:00 PM ET", spread: "KC -6.5", away: { city: "Kansas City", name: "Chiefs", abbr: "KC", rec: "" }, home: { city: "LA Chargers", name: "Chargers", abbr: "LAC", rec: "" } },
+      { id: "w17-4", time: "Sun Jan 3 · 1:00 PM ET", spread: "BUF -16.5", away: { city: "Buffalo", name: "Bills", abbr: "BUF", rec: "" }, home: { city: "Miami", name: "Dolphins", abbr: "MIA", rec: "" } },
+      { id: "w17-5", time: "Sun Jan 3 · 1:00 PM ET", spread: "CLE -4.5", away: { city: "Indianapolis", name: "Colts", abbr: "IND", rec: "" }, home: { city: "Cleveland", name: "Browns", abbr: "CLE", rec: "" } },
+      { id: "w17-6", time: "Sun Jan 3 · 1:00 PM ET", spread: "LAR -3.5", away: { city: "LA Rams", name: "Rams", abbr: "LAR", rec: "" }, home: { city: "Tampa Bay", name: "Buccaneers", abbr: "TB", rec: "" } },
+      { id: "w17-7", time: "Sun Jan 3 · 1:00 PM ET", spread: "MIN -4.5", away: { city: "Minnesota", name: "Vikings", abbr: "MIN", rec: "" }, home: { city: "NY Jets", name: "Jets", abbr: "NYJ", rec: "" } },
+      { id: "w17-8", time: "Sun Jan 3 · 1:00 PM ET", spread: "NO -2.5", away: { city: "New Orleans", name: "Saints", abbr: "NO", rec: "" }, home: { city: "Atlanta", name: "Falcons", abbr: "ATL", rec: "" } },
+      { id: "w17-9", time: "Sun Jan 3 · 1:00 PM ET", spread: "DAL -3.5", away: { city: "NY Giants", name: "Giants", abbr: "NYG", rec: "" }, home: { city: "Dallas", name: "Cowboys", abbr: "DAL", rec: "" } },
+      { id: "w17-10", time: "Sun Jan 3 · 1:00 PM ET", spread: "PIT -1.5", away: { city: "Pittsburgh", name: "Steelers", abbr: "PIT", rec: "" }, home: { city: "Tennessee", name: "Titans", abbr: "TEN", rec: "" } },
+      { id: "w17-11", time: "Sun Jan 3 · 1:00 PM ET", spread: "SEA -3.5", away: { city: "Seattle", name: "Seahawks", abbr: "SEA", rec: "" }, home: { city: "Carolina", name: "Panthers", abbr: "CAR", rec: "" } },
+      { id: "w17-12", time: "Sun Jan 3 · 4:05 PM ET", spread: "LV -5.5", away: { city: "Las Vegas", name: "Raiders", abbr: "LV", rec: "" }, home: { city: "Arizona", name: "Cardinals", abbr: "ARI", rec: "" } },
+      { id: "w17-13", time: "Sun Jan 3 · 4:25 PM ET", spread: "CHI -4.5", away: { city: "Detroit", name: "Lions", abbr: "DET", rec: "" }, home: { city: "Chicago", name: "Bears", abbr: "CHI", rec: "" } },
+      { id: "w17-14", time: "Sun Jan 3 · 4:25 PM ET", spread: "SF -17.5", away: { city: "Philadelphia", name: "Eagles", abbr: "PHI", rec: "" }, home: { city: "San Francisco", name: "49ers", abbr: "SF", rec: "" } },
+      { id: "w17-15", time: "Sun Jan 3 · 8:20 PM ET", spread: "DEN -3.5", away: { city: "Denver", name: "Broncos", abbr: "DEN", rec: "" }, home: { city: "New England", name: "Patriots", abbr: "NE", rec: "" } },
+      { id: "w17-16", time: "Mon Jan 4 · 8:15 PM ET", spread: "GB -3.5", away: { city: "Houston", name: "Texans", abbr: "HOU", rec: "" }, home: { city: "Green Bay", name: "Packers", abbr: "GB", rec: "" } },
+    ];
+
+    const SEED = {
+      activeTab: "picks",
+      pickWeek: 17,
+      selectedWeekId: "w16",
+      commissioner: false,
+      expandedPlayerId: null,
+      activeGameIndex: 0,
+      pickHistory: [],
+      syncStatus: "16 games loaded (Week 17)",
+      userPicks: {},
+      scheduleByWeek: { 17: WEEK_17_GAMES },
+      games: WEEK_17_GAMES,
+      players: [
+        { id: "p1", name: "Dad", handle: "dad-venmo", active: true },
+        { id: "p2", name: "Uncle Bob", handle: "bob-picks", active: true },
+        { id: "p3", name: "Scott", handle: "scott-v", active: true },
+        { id: "p4", name: "Hannah", handle: "hannah-w", active: true },
+        { id: "p5", name: "Luke", handle: "luke-g", active: true },
+        { id: "p6", name: "Mom", handle: "mom-picks", active: true },
+      ],
+      weeks: [
+        { id: "w14", label: "Week 14", participantIds: ["p1","p2","p3","p4","p5","p6"], winnerIds: ["p2"], payments: { p1:"confirmed", p3:"confirmed", p4:"confirmed", p5:"confirmed", p6:"confirmed" } },
+        { id: "w15", label: "Week 15", participantIds: ["p1","p2","p3","p4","p5","p6"], winnerIds: ["p3"], payments: { p1:"confirmed", p2:"confirmed", p4:"confirmed", p5:"confirmed", p6:"confirmed" } },
+        { id: "w16", label: "Week 16", participantIds: ["p1","p2","p3","p4","p5","p6"], winnerIds: ["p5"], payments: { p1:"confirmed", p2:"pending", p3:"unpaid", p4:"unpaid", p6:"unpaid" } },
+      ],
+    };
+
+    let state = loadState();
+    let tapCount = 0;
+    let tapTimer = null;
+    let pressTimer = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(SEED);
+        const parsed = JSON.parse(raw);
+        const isAdminTab = parsed.activeTab === "admin";
+        return {
+          ...structuredClone(SEED),
+          ...parsed,
+          commissioner: Boolean(parsed.commissioner),
+          activeTab: isAdminTab && !parsed.commissioner ? "picks" : (parsed.activeTab || "picks"),
+          pickHistory: Array.isArray(parsed.pickHistory) ? parsed.pickHistory : [],
+          scheduleByWeek: { 17: WEEK_17_GAMES, ...(parsed.scheduleByWeek || {}) },
+          games: Array.isArray(parsed.games) && parsed.games.length ? parsed.games : WEEK_17_GAMES,
+        };
+      } catch {
+        return structuredClone(SEED);
+      }
+    }
+    const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const vibrate = (ms = 10) => navigator.vibrate?.(ms);
+    const fmtMoney = (cents) => `${cents < 0 ? "-" : ""}$${(Math.abs(cents) / 100).toFixed(2)}`;
+    const cleanHandle = (h) => h.trim().replace(/^@+/, "");
+    const isMobileDevice = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+
+    function teamAbbr(name = "") {
+      const clean = name.replace(/[^A-Za-z ]/g, "").trim();
+      const parts = clean.split(/\s+/);
+      return (parts.at(-1) || clean).slice(0, 3).toUpperCase() || "NFL";
+    }
+
+    async function syncNflWeek(round = state.pickWeek) {
+      state.syncStatus = "Syncing...";
+      render();
+
+      const url = `https://www.thesportsdb.com/api/v1/json/${SPORTSDB_KEY}/eventsround.php?id=${NFL_LEAGUE_ID}&round=${encodeURIComponent(round)}&s=${encodeURIComponent(NFL_SEASON)}`;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const events = Array.isArray(data?.events) ? data.events : [];
+        if (!events.length) throw new Error("Empty round response");
+
+        const games = events.map((ev, i) => {
+          const awayName = ev.strAwayTeam || "Away";
+          const homeName = ev.strHomeTeam || "Home";
+          const timeLabel = [ev.dateEvent, ev.strTimeLocal || ev.strTime].filter(Boolean).join(" · ").slice(0, 24) || "TBD";
+          return {
+            id: ev.idEvent || `w${round}-g${i + 1}`,
+            time: timeLabel,
+            spread: "",
+            away: { city: "", name: awayName, abbr: teamAbbr(awayName), rec: "" },
+            home: { city: "", name: homeName, abbr: teamAbbr(homeName), rec: "" },
+          };
+        });
+
+        state.scheduleByWeek[round] = games;
+        state.games = games;
+        state.activeGameIndex = 0;
+        state.syncStatus = `Synced ${games.length} games (Wk ${round})`;
+        saveState();
+      } catch (err) {
+        const cached = state.scheduleByWeek[round];
+        if (cached?.length) {
+          state.games = cached;
+          state.activeGameIndex = 0;
+          state.syncStatus = `Cached Wk ${round} (${err.message})`;
+        } else {
+          state.syncStatus = `Offline fallback (${err.message})`;
+        }
+      }
+      render();
+    }
+
+    function venmoDeepLink(handle, cents, note) {
+      const amt = (cents / 100).toFixed(2);
+      return `venmo://paycharge?txn=pay&recipients=${encodeURIComponent(handle)}&amount=${encodeURIComponent(amt)}&note=${encodeURIComponent(note)}`;
+    }
+    function venmoWebFallback(handle, cents, note) {
+      const amt = (cents / 100).toFixed(2);
+      return `https://venmo.com/${encodeURIComponent(handle)}?txn=pay&amount=${encodeURIComponent(amt)}&note=${encodeURIComponent(note)}`;
+    }
+    function handleVenmoClick(event, handle, cents, note) {
+      if (!isMobileDevice()) {
+        event.preventDefault();
+        window.open(venmoWebFallback(handle, cents, note), "_blank", "noopener,noreferrer");
+        return;
+      }
+      setTimeout(() => {
+        if (!document.hidden) {
+          location.href = venmoWebFallback(handle, cents, note);
+        }
+      }, 900);
+    }
+
+    function settleWeek(week) {
+      const participants = week.participantIds;
+      const winners = week.winnerIds.filter((id) => participants.includes(id));
+      const totalPot = participants.length * BUY_IN_CENTS;
+      const nonWinners = participants.filter((id) => !winners.includes(id));
+      const winShare = new Map();
+      if (winners.length > 0) {
+        const base = Math.floor(totalPot / winners.length);
+        let rem = totalPot - base * winners.length;
+        winners.forEach((id) => {
+          winShare.set(id, base + (rem > 0 ? 1 : 0));
+          if (rem > 0) rem--;
+        });
+      }
+      return { totalPot, winners, nonWinners, winShare };
+    }
+
+    function computeLeaderboard() {
+      const map = new Map();
+      state.players.forEach((p) => {
+        map.set(p.id, { player: p, wins: 0, confirmedSpent: 0, dueCents: 0, wonCents: 0, netCents: 0, history: [] });
+      });
+      state.weeks.forEach((week) => {
+        const { winners, winShare } = settleWeek(week);
+        const isTie = winners.length > 1;
+        week.participantIds.forEach((pid) => {
+          const row = map.get(pid);
+          if (!row) return;
+          const isWinner = winners.includes(pid);
+          const won = winShare.get(pid) || 0;
+          const status = isWinner ? "winner" : (week.payments[pid] || "unpaid");
+          if (isWinner) { row.wins += isTie ? 0.5 : 1; row.wonCents += won; }
+          else if (status === "confirmed") row.confirmedSpent += BUY_IN_CENTS;
+          else row.dueCents += BUY_IN_CENTS;
+          row.netCents += won - BUY_IN_CENTS;
+          row.history.push({ label: week.label, isWinner, isTie, won, status });
+        });
+      });
+      return [...map.values()].sort((a, b) => b.netCents - a.netCents);
+    }
+
+    function makePick(gameId, side) {
+      vibrate(12);
+      const prevSide = state.userPicks[gameId] ?? null;
+      const prevIndex = state.activeGameIndex;
+      state.pickHistory.push({ gameId, prevSide, prevIndex });
+      state.userPicks[gameId] = side;
+      if (state.activeGameIndex < state.games.length - 1) state.activeGameIndex++;
+      saveState();
+      render();
+    }
+
+    function undoLastPick() {
+      const last = state.pickHistory.pop();
+      if (!last) return;
+      vibrate(8);
+      if (last.prevSide === null) delete state.userPicks[last.gameId];
+      else state.userPicks[last.gameId] = last.prevSide;
+      state.activeGameIndex = Math.max(0, Math.min(state.games.length - 1, last.prevIndex));
+      saveState();
+      render();
+    }
+
+    function setPaymentStatus(weekId, playerId, status) {
+      if (!state.commissioner && status === "confirmed") return;
+      vibrate(10);
+      const week = state.weeks.find((w) => w.id === weekId);
+      if (!week) return;
+      week.payments[playerId] = status;
+      saveState();
+      render();
+    }
+
+    function openPinModal() {
+      vibrate(15);
+      const modal = document.getElementById("pin-modal");
+      document.getElementById("pin-error").textContent = "";
+      document.getElementById("pin-input").value = "";
+      modal.classList.add("open");
+      modal.setAttribute("aria-hidden", "false");
+      setTimeout(() => document.getElementById("pin-input").focus(), 50);
+    }
+
+    function closePinModal() {
+      const modal = document.getElementById("pin-modal");
+      modal.classList.remove("open");
+      modal.setAttribute("aria-hidden", "true");
+    }
+
+    function unlockCommish() {
+      state.commissioner = true;
+      state.activeTab = "admin";
+      closePinModal();
+      saveState();
+      render();
+    }
+
+    function lockCommish() {
+      state.commissioner = false;
+      if (state.activeTab === "admin") state.activeTab = "week";
+      saveState();
+      render();
+    }
+
+    function render() {
+      document.getElementById("lock-session-btn").style.display = state.commissioner ? "inline-flex" : "none";
+      document.querySelectorAll("nav.tabs button").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === state.activeTab);
+      });
+      const activeCount = state.players.filter((p) => p.active).length;
+      const commTag = state.commissioner ? " · Commish unlocked" : "";
+      document.getElementById("header-meta").textContent = `Week ${state.pickWeek} · $${(BUY_IN_CENTS / 100).toFixed(0)} buy-in · ${activeCount} players${commTag}`;
+
+      const app = document.getElementById("app");
+      if (state.activeTab === "picks") renderPicksTab(app);
+      if (state.activeTab === "week") renderWeekTab(app);
+      if (state.activeTab === "board") renderBoardTab(app);
+      if (state.activeTab === "admin") {
+        if (!state.commissioner) {
+          state.activeTab = "picks";
+          renderPicksTab(app);
+          return;
+        }
+        renderAdminTab(app);
+      }
+    }
+
+    function renderPicksTab(app) {
+      const total = state.games.length;
+      const pickedCount = state.games.filter((g) => Boolean(state.userPicks[g.id])).length;
+      const idx = Math.min(state.activeGameIndex, Math.max(0, total - 1));
+      const g = state.games[idx];
+      const currentPick = state.userPicks[g.id];
+
+      const weekOptions = Array.from({ length: 18 }, (_, i) => i + 1)
+        .map((w) => `<option value="${w}" ${Number(state.pickWeek) === w ? "selected" : ""}>Week ${w}</option>`)
+        .join("");
+
+      const segs = state.games.map((game, i) => {
+        const cls = state.userPicks[game.id] ? "done" : i === idx ? "current" : "";
+        return `<div class="seg ${cls}"></div>`;
+      }).join("");
+
+      const allDone = pickedCount === total;
+      const nextGame = state.games[idx + 1];
+
+      app.innerHTML = `
+        <div class="row">
+          <div class="row" style="gap:6px;">
+            <select id="pick-week-select">${weekOptions}</select>
+            <button class="ghost" id="sync-btn" type="button">Sync NFL</button>
+          </div>
+          <span class="muted" style="font-size:0.74rem;">${state.syncStatus || `${total} games`}</span>
+        </div>
+
+        <div>
+          <div class="row" style="margin-bottom:8px;">
+            <span class="muted">Pick your slate</span>
+            <div class="row" style="gap:8px;">
+              <button class="ghost" id="undo-pick-btn" type="button" style="padding:4px 8px;font-size:0.74rem;" ${state.pickHistory.length ? "" : "disabled"}>Undo last</button>
+              <strong style="font-size:0.86rem;">${pickedCount} / ${total} picks</strong>
+            </div>
+          </div>
+          <div class="seg-bar" style="grid-template-columns: repeat(${Math.max(1, total)}, 1fr);">${segs}</div>
+        </div>
+
+        <div class="swipe-stage">
+          <div class="match-card" id="swipe-card">
+            <div class="match-top">
+              <span>Game ${idx + 1} of ${total}</span>
+              <span>${g.time}</span>
+              <span>${g.spread || ""}</span>
+            </div>
+            <div class="match-body">
+              <div class="team-side ${currentPick === "away" ? "selected" : ""}" onclick="makePick('${g.id}','away')">
+                <div class="team-hint">← Swipe left</div>
+                <div class="team-abbr">${g.away.abbr}</div>
+                <div class="team-city">${g.away.city}</div>
+                <div class="team-name">${g.away.name}</div>
+                <div class="team-rec">${g.away.rec ? `${g.away.rec} · ` : ""}Away</div>
+              </div>
+              <div class="divider"></div>
+              <div class="vs-pill">VS</div>
+              <div class="team-side ${currentPick === "home" ? "selected" : ""}" onclick="makePick('${g.id}','home')">
+                <div class="team-hint">Swipe right →</div>
+                <div class="team-abbr">${g.home.abbr}</div>
+                <div class="team-city">${g.home.city}</div>
+                <div class="team-name">${g.home.name}</div>
+                <div class="team-rec">${g.home.rec ? `${g.home.rec} · ` : ""}Home</div>
+              </div>
+            </div>
+            <div class="match-foot">Swipe left or right to lock pick, or tap team</div>
+          </div>
+        </div>
+
+        <div class="pick-actions">
+          <button class="pick-btn left" onclick="makePick('${g.id}','away')">← Pick ${g.away.name}</button>
+          <button class="pick-btn right" onclick="makePick('${g.id}','home')">Pick ${g.home.name} →</button>
+        </div>
+
+        <div class="row">
+          <button class="ghost" onclick="stepGame(-1)" ${idx === 0 ? "disabled" : ""}>← Prev</button>
+          <span class="muted">${allDone ? "All picks locked" : nextGame ? `Next: ${nextGame.away.abbr} @ ${nextGame.home.abbr}` : "Last game"}</span>
+          <button class="ghost" onclick="stepGame(1)" ${idx === total - 1 ? "disabled" : ""}>Next →</button>
+        </div>
+      `;
+
+      document.getElementById("pick-week-select").onchange = (e) => {
+        state.pickWeek = Number(e.target.value);
+        if (state.scheduleByWeek[state.pickWeek]?.length) {
+          state.games = state.scheduleByWeek[state.pickWeek];
+          state.activeGameIndex = 0;
+          state.syncStatus = `Cached Wk ${state.pickWeek} (${state.games.length} games)`;
+        } else {
+          state.syncStatus = `No cache for Wk ${state.pickWeek} — tap Sync NFL`;
+        }
+        saveState();
+        render();
+      };
+      document.getElementById("sync-btn").onclick = () => syncNflWeek(state.pickWeek);
+      document.getElementById("undo-pick-btn").onclick = undoLastPick;
+      bindSwipe(document.getElementById("swipe-card"), g.id);
+    }
+
+    function stepGame(delta) {
+      state.activeGameIndex = Math.max(0, Math.min(state.games.length - 1, state.activeGameIndex + delta));
+      render();
+    }
+
+    function bindSwipe(card, gameId) {
+      if (!card) return;
+      let startX = 0, currentX = 0, dragging = false;
+      const threshold = 75;
+
+      card.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button")) return;
+        startX = e.clientX;
+        currentX = 0;
+        dragging = true;
+        card.classList.add("dragging");
+        card.setPointerCapture(e.pointerId);
+      });
+
+      card.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        currentX = e.clientX - startX;
+        const rot = currentX * 0.04;
+        card.style.transform = `translateX(${currentX}px) rotate(${rot}deg)`;
+        card.classList.toggle("swipe-left", currentX < -35);
+        card.classList.toggle("swipe-right", currentX > 35);
+      });
+
+      const end = () => {
+        if (!dragging) return;
+        dragging = false;
+        card.classList.remove("dragging");
+        if (currentX < -threshold) {
+          card.style.transform = "translateX(-120%) rotate(-8deg)";
+          card.style.opacity = "0";
+          setTimeout(() => makePick(gameId, "away"), 130);
+        } else if (currentX > threshold) {
+          card.style.transform = "translateX(120%) rotate(8deg)";
+          card.style.opacity = "0";
+          setTimeout(() => makePick(gameId, "home"), 130);
+        } else {
+          card.style.transform = "";
+          card.classList.remove("swipe-left", "swipe-right");
+        }
+      };
+
+      card.addEventListener("pointerup", end);
+      card.addEventListener("pointercancel", end);
+    }
+
+    function renderWeekTab(app) {
+      const week = state.weeks.find((w) => w.id === state.selectedWeekId) || state.weeks.at(-1);
+      const { totalPot, winners, nonWinners } = settleWeek(week);
+      const byId = Object.fromEntries(state.players.map((p) => [p.id, p]));
+      const winnerNames = winners.map((id) => byId[id]?.name).filter(Boolean).join(" & ") || "TBD";
+      const primaryWinner = byId[winners[0]];
+      const confirmedCount = nonWinners.filter((id) => week.payments[id] === "confirmed").length;
+
+      const options = state.weeks.map((w) => `<option value="${w.id}" ${w.id === week.id ? "selected" : ""}>${w.label}</option>`).join("");
+
+      const rows = nonWinners.map((pid) => {
+        const p = byId[pid];
+        const status = week.payments[pid] || "unpaid";
+        const note = `${week.label} Pick'em - From ${p.name}`;
+        const badgeCls = status === "confirmed" ? "ok" : status === "pending" ? "warn" : "";
+
+        const payLink = primaryWinner
+          ? `<a class="btn-link" href="${venmoDeepLink(primaryWinner.handle, BUY_IN_CENTS, note)}" onclick="handleVenmoClick(event,'${primaryWinner.handle}',${BUY_IN_CENTS},'${note.replace(/'/g, "\\'")}')">Pay $5</a>`
+          : "";
+        const step1 = status === "unpaid" ? `<button onclick="setPaymentStatus('${week.id}','${pid}','pending')">I Paid</button>` : "";
+        const step2 = state.commissioner && status !== "confirmed"
+          ? `<button class="primary" onclick="setPaymentStatus('${week.id}','${pid}','confirmed')">Confirm</button>`
+          : state.commissioner && status === "confirmed"
+            ? `<button class="ghost" onclick="setPaymentStatus('${week.id}','${pid}','unpaid')">Undo</button>`
+            : "";
+
+        return `
+          <tr>
+            <td><strong>${p.name}</strong><div class="muted">@${p.handle}</div></td>
+            <td><span class="badge ${badgeCls}">${status}</span></td>
+            <td class="num">${payLink} ${step1} ${step2}</td>
+          </tr>`;
+      }).join("");
+
+      app.innerHTML = `
+        <div class="card">
+          <div class="row">
+            <select id="week-select">${options}</select>
+            <button id="copy-nudge">Copy Reminder</button>
+          </div>
+          <div style="margin:14px 0 4px;font-size:1.3rem;font-weight:700;letter-spacing:-0.02em;">Winner: ${winnerNames}</div>
+          <div class="muted">Pot ${fmtMoney(totalPot)} · ${confirmedCount} / ${nonWinners.length} confirmed</div>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>Player</th><th>Status</th><th class="num">Action</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+
+      document.getElementById("week-select").onchange = (e) => { state.selectedWeekId = e.target.value; saveState(); render(); };
+      document.getElementById("copy-nudge").onclick = async () => {
+        const unpaid = nonWinners.filter((id) => (week.payments[id] || "unpaid") !== "confirmed").map((id) => byId[id].name);
+        const text = `${week.label} winner: ${winnerNames} (@${primaryWinner?.handle || ""}). Still pending/unpaid: ${unpaid.join(", ") || "all settled!"}`;
+        await navigator.clipboard?.writeText(text);
+        alert("Copied:\n\n" + text);
+      };
+    }
+
+    function renderBoardTab(app) {
+      const rows = computeLeaderboard();
+      const top = rows[0];
+      const mostWins = [...rows].sort((a, b) => b.wins - a.wins)[0];
+      const donor = [...rows].sort((a, b) => a.netCents - b.netCents)[0];
+
+      const trs = rows.map((r, i) => {
+        const open = state.expandedPlayerId === r.player.id;
+        const netCls = r.netCents > 0 ? "pos" : r.netCents < 0 ? "neg" : "";
+        const due = r.dueCents > 0 ? `<span class="badge warn" style="margin-left:4px;">${fmtMoney(r.dueCents)} due</span>` : "";
+        const hist = open ? `<div class="history-panel">${r.history.map((h) => `<div>${h.label}: ${h.isWinner ? `Won ${fmtMoney(h.won)}${h.isTie ? " (tie)" : ""}` : `Buy-in (${h.status})`}</div>`).join("")}</div>` : "";
+        return `
+          <tr onclick="toggleExpand('${r.player.id}')" style="cursor:pointer;">
+            <td class="muted">${i + 1}</td>
+            <td><strong>${r.player.name}</strong>${due}${hist}</td>
+            <td class="num">${r.wins}</td>
+            <td class="num">${fmtMoney(r.confirmedSpent)}</td>
+            <td class="num">${fmtMoney(r.wonCents)}</td>
+            <td class="num ${netCls}">${fmtMoney(r.netCents)}</td>
+          </tr>`;
+      }).join("");
+
+      app.innerHTML = `
+        <div class="grid-3">
+          <div class="card"><div class="stat-label">Top Earner</div><div class="stat-val">${top?.player.name || "-"}</div></div>
+          <div class="card"><div class="stat-label">Most Wins</div><div class="stat-val">${mostWins?.player.name || "-"}</div></div>
+          <div class="card"><div class="stat-label">Most Generous</div><div class="stat-val">${donor?.player.name || "-"}</div></div>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>#</th><th>Player</th><th class="num">W</th><th class="num">Spent</th><th class="num">Won</th><th class="num">Net</th></tr></thead>
+            <tbody>${trs}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function toggleExpand(pid) {
+      state.expandedPlayerId = state.expandedPlayerId === pid ? null : pid;
+      render();
+    }
+
+    function renderAdminTab(app) {
+      const activePlayers = state.players.filter((p) => p.active);
+      const chips = activePlayers.map((p) => `<label class="chip"><input type="checkbox" name="winner" value="${p.id}" /> ${p.name}</label>`).join("");
+      const pRows = state.players.map((p) => `<tr><td>${p.name}</td><td class="muted">@${p.handle}</td><td class="num"><button class="ghost" onclick="toggleActive('${p.id}')">${p.active ? "Active" : "Off"}</button></td></tr>`).join("");
+
+      app.innerHTML = `
+        <form class="card" id="lock-form">
+          <div class="row" style="margin-bottom:10px;">
+            <strong>Commissioner · Lock New Week</strong>
+            <span class="badge ok">Unlocked</span>
+          </div>
+          <input type="text" id="w-label" value="Week ${state.pickWeek}" style="width:100%;" />
+          <div class="chips">${chips}</div>
+          <button class="primary" type="submit" style="width:100%;">Lock Week & Generate Payouts</button>
+        </form>
+        <div class="card">
+          <div style="font-weight:700;margin-bottom:10px;">Players & Venmo</div>
+          <form class="row" id="add-p-form" style="margin-bottom:10px;">
+            <input type="text" id="p-name" placeholder="Name" required style="flex:1;" />
+            <input type="text" id="p-handle" placeholder="Venmo" required style="flex:1;" />
+            <button type="submit">Add</button>
+          </form>
+          <table><tbody>${pRows}</tbody></table>
+        </div>
+        <div class="card row">
+          <span class="muted">Reset demo data & picks</span>
+          <button class="ghost" id="reset-btn">Reset</button>
+        </div>
+      `;
+
+      document.getElementById("lock-form").onsubmit = (e) => {
+        e.preventDefault();
+        const winnerIds = [...document.querySelectorAll('input[name="winner"]:checked')].map((el) => el.value);
+        if (!winnerIds.length) return alert("Pick at least one winner.");
+        const participantIds = activePlayers.map((p) => p.id);
+        const payments = {};
+        participantIds.forEach((id) => { if (!winnerIds.includes(id)) payments[id] = "unpaid"; });
+        const id = "w" + Date.now();
+        state.weeks.push({ id, label: document.getElementById("w-label").value.trim() || `Week ${state.weeks.length + 1}`, participantIds, winnerIds, payments });
+        state.selectedWeekId = id;
+        state.activeTab = "week";
+        saveState();
+        render();
+      };
+
+      document.getElementById("add-p-form").onsubmit = (e) => {
+        e.preventDefault();
+        const name = document.getElementById("p-name").value.trim();
+        const handle = cleanHandle(document.getElementById("p-handle").value);
+        if (!name || !handle) return;
+        state.players.push({ id: "p" + Date.now(), name, handle, active: true });
+        saveState();
+        render();
+      };
+
+      document.getElementById("reset-btn").onclick = () => {
+        localStorage.removeItem(STORAGE_KEY);
+        state = structuredClone(SEED);
+        render();
+      };
+    }
+
+    function toggleActive(pid) {
+      const p = state.players.find((x) => x.id === pid);
+      if (p) p.active = !p.active;
+      saveState();
+      render();
+    }
+
+    // Secret logo triggers: 5-tap within 1.5s or 600ms long-press
+    const logoEl = document.getElementById("secret-logo");
+    logoEl.addEventListener("click", () => {
+      tapCount++;
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => { tapCount = 0; }, 1500);
+      if (tapCount >= 5) {
+        tapCount = 0;
+        if (state.commissioner) { state.activeTab = "admin"; render(); }
+        else openPinModal();
+      }
+    });
+    logoEl.addEventListener("pointerdown", () => {
+      pressTimer = setTimeout(() => {
+        tapCount = 0;
+        if (state.commissioner) { state.activeTab = "admin"; render(); }
+        else openPinModal();
+      }, 600);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach((evt) => {
+      logoEl.addEventListener(evt, () => clearTimeout(pressTimer));
+    });
+
+    document.getElementById("pin-cancel").onclick = closePinModal;
+    document.getElementById("pin-submit").onclick = () => {
+      const val = document.getElementById("pin-input").value.trim();
+      if (val === COMMISH_PIN) unlockCommish();
+      else {
+        document.getElementById("pin-error").textContent = "Wrong PIN";
+        vibrate(40);
+      }
+    };
+    document.getElementById("pin-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("pin-submit").click();
+    });
+    document.getElementById("lock-session-btn").onclick = lockCommish;
+
+    document.querySelectorAll("nav.tabs button").forEach((btn) => {
+      btn.onclick = () => { vibrate(6); state.activeTab = btn.dataset.tab; render(); };
+    });
+
+    if (location.hash === "#commish") openPinModal();
+    render();
+  </script>
+</body>
+</html>
